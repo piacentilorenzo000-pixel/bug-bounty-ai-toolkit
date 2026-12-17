@@ -1,0 +1,2 @@
+FROM bizlogic
+PARAMETER num_ctx 16384

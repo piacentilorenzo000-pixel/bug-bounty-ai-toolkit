@@ -1,0 +1,25 @@
+# Output di analisi e cartelle target reali (MAI committare)
+recon_out/
+targets/
+report_jsrecon.txt
+report_bizlogic.txt
+richieste*.txt
+
+# Export di Burp, log HTTP e file sorgente scaricati da target
+*.burp
+*.http
+*.har
+*.log
+*.map
+*.min.js
+bundle*.js
+app*.js
+
+# Segreti, chiavi e file di sistema / Python
+.env
+*.pem
+*.key
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
