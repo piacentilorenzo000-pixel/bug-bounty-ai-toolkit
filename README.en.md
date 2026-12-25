@@ -33,7 +33,7 @@ This repo is the setup I use to keep both under control: **fully local**, separa
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     A["JS Bundle / OpenAPI<br/>(opt. recon_filter.py)"] --> B["vdp-jsrecon<br/>J1-J8 · ctx 16k"]
     B -->|"Compact handoff"| C["vdp-bizlogic<br/>C1-C7 · ctx 8k"]
     D[("vdp-core (RAG)<br/>6 .md notes")] -.-> C
@@ -83,7 +83,7 @@ All three run **`qwen3.5:9b`** in Open WebUI with built-in tools (memory, web se
 ### 1. Clone the repo (WSL)
 
 ```bash
-git clone [https://github.com/piacentilorenzo000-pixel/bug-bounty-ai-toolkit.git](https://github.com/piacentilorenzo000-pixel/bug-bounty-ai-toolkit.git)
+git clone https://github.com/piacentilorenzo000-pixel/bug-bounty-ai-toolkit.git
 cd bug-bounty-ai-toolkit
 ```
 

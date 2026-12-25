@@ -21,7 +21,7 @@ Gira su una singola **RTX 4060 (8 GB VRAM)** con **Ollama**, **`qwen3.5:9b`** e 
 
 ## Perché l'ho fatto
 
-Quando studi web e API security su un portatile o un fisso casalingo, ti scontri subito con due problemi: non vuoi incollare dump HTTP o appunti di target in giro sul cloud, e un LLM generico tiende a inventare vulnerabilità inesistenti o gonfiare la severity su falsi positivi da *Informative*.
+Quando studi web e API security su un portatile o un fisso casalingo, ti scontri subito con due problemi: non vuoi incollare dump HTTP o appunti di target in giro sul cloud, e un LLM generico tende a inventare vulnerabilità inesistenti o gonfiare la severity su falsi positivi da *Informative*.
 
 Questo repo raccoglie la configurazione che uso per risolvere entrambi: **tutto in locale**, contesti puliti separati per fase, un RAG piccolo ma mirato (`vdp-core`) e prompt scritti apposta per **dirmi quando una prova non regge**, invece di assecondarmi.
 
@@ -33,7 +33,7 @@ Questo repo raccoglie la configurazione che uso per risolvere entrambi: **tutto 
 ## Come funziona
 
 ```mermaid
-flowchart LR
+flowchart TB
     A["Bundle JS / OpenAPI<br/>(opz. recon_filter.py)"] --> B["vdp-jsrecon<br/>J1-J8 · ctx 16k"]
     B -->|"Handoff compatto"| C["vdp-bizlogic<br/>C1-C7 · ctx 8k"]
     D[("vdp-core (RAG)<br/>6 schede .md")] -.-> C
@@ -83,7 +83,7 @@ Tutti usano **`qwen3.5:9b`** su Open WebUI. Strumenti integrati (memoria, web se
 ### 1. Clona il repo (WSL)
 
 ```bash
-git clone [https://github.com/piacentilorenzo000-pixel/bug-bounty-ai-toolkit.git](https://github.com/piacentilorenzo000-pixel/bug-bounty-ai-toolkit.git)
+git clone https://github.com/piacentilorenzo000-pixel/bug-bounty-ai-toolkit.git
 cd bug-bounty-ai-toolkit
 ```
 
