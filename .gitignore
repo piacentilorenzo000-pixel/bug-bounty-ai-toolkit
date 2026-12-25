@@ -1,24 +1,24 @@
-# Output di analisi e cartelle target reali (MAI committare)
+# Isola i target reali: traccia SOLO lo scheletro vuoto
+targets/*
+!targets/_template/
+
+# Output temporanei del pre-filtro JS e dump vari
 recon_out/
-targets/
-report_jsrecon.txt
-report_bizlogic.txt
-richieste*.txt
-
-# Export di Burp, log HTTP e file sorgente scaricati da target
-*.burp
-*.http
 *.har
-*.log
-*.map
-*.min.js
-bundle*.js
-app*.js
+*.burp
+*.xml
 
-# Segreti, chiavi e file di sistema / Python
+# Segreti, database locali e screenshot
 .env
-*.pem
-*.key
+*.env
+*.db
+*.sqlite*
+*.log
+*.png
+*.jpg
+*.webp
+
+# Sistema / Python
 __pycache__/
 *.pyc
 .DS_Store

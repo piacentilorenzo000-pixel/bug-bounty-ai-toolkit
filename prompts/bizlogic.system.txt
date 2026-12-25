@@ -1,0 +1,1 @@
+[System.IO.File]::WriteAllText("$env:USERPROFILE\vdp-rag\prompts\bizlogic.system.txt", (Get-Clipboard -Raw).TrimEnd() + "`n", (New-Object System.Text.UTF8Encoding $false))

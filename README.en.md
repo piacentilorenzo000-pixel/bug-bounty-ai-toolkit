@@ -2,121 +2,167 @@
 
 # Bug Bounty Local AI Toolkit
 
-A lightweight toolkit to assist with **static JavaScript bundle recon** and **business logic pattern recognition** using **local Ollama models**, keeping all analysis data on your machine.
+**A 100% local RAG pipeline for studying business logic, JS bundles, and report quality without sending anything to cloud APIs.**
 
-![Ollama](https://img.shields.io/badge/Ollama-Local_LLM-000000?style=flat-square)
-![Python](https://img.shields.io/badge/Python-3.x_stdlib-3776AB?style=flat-square&logo=python&logoColor=white)
-![OWASP](https://img.shields.io/badge/OWASP-WSTG_%26_API_Top_10-0052CC?style=flat-square)
-![GPU](https://img.shields.io/badge/GPU-RTX_4060_8GB-76B900?style=flat-square)
-![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
+Runs on a single **RTX 4060 (8 GB VRAM)** with **Ollama**, **`qwen3.5:9b`**, and **Open WebUI**.
 
-[Italiano](./README.md) · **English**
+![Ollama](https://img.shields.io/badge/Ollama-qwen3.5%3A9b-111827?style=for-the-badge)
+![Open WebUI](https://img.shields.io/badge/Open%20WebUI-RAG%20%2B%203%20Profiles-0f766e?style=for-the-badge)
+![GPU](https://img.shields.io/badge/VRAM-100%25%20RTX%204060%208GB-166534?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-334155?style=for-the-badge)
+
+[Italiano](README.md) · **English**
+
+[Pipeline](#how-it-works) · [Profiles](#the-3-profiles) · [Setup](#quick-setup) · [Benchmark](#real-benchmark-rtx-4060) · [Limitations](#honestly-where-it-falls-short)
 
 </div>
 
-## How It Works
+---
 
-```text
-  bundle.js / HTTP export
-            │
-            ▼   scripts/recon_filter.py (WSL)
-  report_jsrecon.txt      report_bizlogic.txt
-            │                      │
-            ▼                      ▼   Local Ollama (Windows)
-         jsrecon                bizlogic
+## Why I built this
+
+When you're learning web and API security on consumer hardware, two things get annoying fast: you don't want to paste HTTP dumps or notes into random cloud chats, and generic LLMs love hallucinating fake bugs or hyping up *Informative* noise.
+
+This repo is the setup I use to keep both under control: **fully local**, separated contexts per stage, a small targeted RAG (`vdp-core`), and prompts built to **tell me when a proof is weak** instead of agreeing with me.
+
+> [!IMPORTANT]
+> **Authorized use only.** Built for learning, legal labs, and in-scope VDP/Bug Bounty programs (always respecting safe harbor, program rules, and platform eligibility requirements). No real target data or exploits here — `targets/*` is blocked by `.gitignore`.
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["JS Bundle / OpenAPI<br/>(opt. recon_filter.py)"] --> B["vdp-jsrecon<br/>J1-J8 · ctx 16k"]
+    B -->|"Compact handoff"| C["vdp-bizlogic<br/>C1-C7 · ctx 8k"]
+    D[("vdp-core (RAG)<br/>6 .md notes")] -.-> C
+    C --> E["Burp Repeater<br/>Manual verification"]
+    E -->|"Observed proof"| F["vdp-reporter<br/>Anti-N/A gate · ctx 8k"]
+    D -.-> F
 ```
 
-| File | Role | Notes |
-| :--- | :--- | :--- |
-| `scripts/recon_filter.py` | Regex pre-filter for `.js` & HTTP logs | Python standard library only |
-| `modelfiles/Modelfile-jsrecon` | Static JS bundle & API surface analyst | `API1` / `API3` / `API5` / `API9` + secrets |
-| `modelfiles/Modelfile-bizlogic` | Business Logic pattern recognition | `WSTG-BUSL` / CWE / invariants |
-| `modelfiles/Modelfile-bizlogic-16k` | Extended 16K context variant | Optional, for longer flows |
-| `.gitignore` | Guards against accidental leaks | Ignores `recon_out/`, logs, bundles & tokens |
+Core rule: **the AI never confirms a vulnerability**. It filters noise, highlights broken invariants, and acts as a grumpy triage reviewer before you submit anything.
 
-## 1. Initial Setup (One-Time)
+### Repository layout
 
-**Clone the repository (WSL):**
+| Path | Role |
+| :--- | :--- |
+| `core/` | 6 `.md` cards (patterns, pre-submit checklist, signal dictionary, report template) indexed in `vdp-core` |
+| `prompts/` | System prompts for the 3 profiles: `jsrecon.system.txt`, `bizlogic.system.txt`, `reporter.system.txt` |
+| `targets/_template/` | Empty workspace (`scope.md`, `recon-endpoints.md`, `flows-notes.md`, `hypotheses.md`) cloned locally per program |
+| `scripts/recon_filter.py` | Pure-stdlib Python regex pre-filter to trim huge `.js` bundles before feeding `vdp-jsrecon` |
+| `.gitignore` | Blocks `targets/*` (except `_template/`), `recon_out/`, `.har`/`.burp` dumps, DBs, and screenshots |
+
+---
+
+## The 3 profiles
+
+All three run **`qwen3.5:9b`** in Open WebUI with built-in tools (memory, web search, code interpreter, etc.) **turned off** to save context and prevent cross-session bleed. Only `Vision`, `File upload`, and `Citations` stay enabled.
+
+| Profile | Purpose | `num_ctx` | `temp` / `pres_pen` | RAG |
+| :--- | :--- | :---: | :---: | :--- |
+| **`vdp-jsrecon`** | Static recon on JS bundles, OpenAPI, GraphQL, and AI endpoints (`J1–J8`), filtering client noise (`pk_live_`, public env keys) with a ready *Handoff* block | `16384` | `0.2` / `0.2` | None *(keeps full ctx for snippets)* |
+| **`vdp-bizlogic`** | Pattern recognition on real HTTP/flows (`C1–C7`: pricing, FSM/workflow, race, multi-tenant, identity, parsers/webhooks, AI/RAG). Single format + *Anti-FP* | `8192` | `0.3` / `1.5` | `vdp-core` |
+| **`vdp-reporter`** | Anti-`Informative`/`N/A` triage gate aligned with HackerOne standards. Forces 1 of 4 verdicts before drafting (`<MISSING_DATA>` instead of inventing headers) | `8192` | `0.2` / `0.2` | `vdp-core` |
+
+<details>
+<summary><b>Full Open WebUI parameters & RAG chunking</b></summary>
+
+* **Shared defaults:** `num_predict: 4096` · `top_p: 0.8` · `top_k: 20` · `repeat_last_n: 64` · `repeat_penalty: 1.05` · `Reasoning tags: Default`.
+* **Note on `presence_penalty` in `vdp-bizlogic`:** `1.5` is Qwen 3.5's default and prevents thinking loops; drop to `0.2–0.5` if you want faster runs or stricter repetition of exact field names.
+* **`vdp-core` knowledge base:** chunk size `750–900` · overlap `100–150` · top-k `4–6`.
+* **Using `vdp-jsrecon`:** call the signal dictionary on demand with `#` instead of permanently attaching `vdp-core`.
+
+</details>
+
+---
+
+## Quick setup
+
+### 1. Clone the repo (WSL)
 
 ```bash
 git clone [https://github.com/piacentilorenzo000-pixel/bug-bounty-ai-toolkit.git](https://github.com/piacentilorenzo000-pixel/bug-bounty-ai-toolkit.git)
 cd bug-bounty-ai-toolkit
 ```
 
-**Tune Ollama for an 8 GB GPU (Windows `cmd`):**
+### 2. Keep Ollama 100% on an 8 GB GPU (Windows PowerShell)
 
-```cmd
-setx OLLAMA_FLASH_ATTENTION 1    # Reduces VRAM overhead
-setx OLLAMA_KV_CACHE_TYPE q8_0   # Halves KV cache memory
-setx OLLAMA_KEEP_ALIVE 30m       # Keeps the model warm for 30 min
+Without these two env vars, `qwen3.5:9b` at `num_ctx: 8192` tends to spill onto RAM/CPU.
+
+```powershell
+[Environment]::SetEnvironmentVariable("OLLAMA_FLASH_ATTENTION", "1", "User")
+[Environment]::SetEnvironmentVariable("OLLAMA_KV_CACHE_TYPE", "q8_0", "User")
 ```
 
-Restart Ollama from the tray, open a new `cmd`, verify the variables, and pull the base model:
+Quit Ollama completely from the system tray, relaunch it, and pull the base model:
 
-```cmd
-echo %OLLAMA_FLASH_ATTENTION% %OLLAMA_KV_CACHE_TYPE% %OLLAMA_KEEP_ALIVE%
-# Expected: 1 q8_0 30m
-
+```powershell
 ollama pull qwen3.5:9b
 ```
 
-**Build the models (Windows `cmd`, from the repo root):**
+### 3. Set up Open WebUI
 
-```cmd
-ollama create bizlogic -f modelfiles\Modelfile-bizlogic
-ollama create jsrecon -f modelfiles\Modelfile-jsrecon
+1. Create a Knowledge Base named **`vdp-core`** and upload the 6 `.md` files from `core/`.
+2. Under **Workspace → Models**, create `vdp-jsrecon`, `vdp-bizlogic`, and `vdp-reporter` with **`qwen3.5:9b`**, the prompts from `prompts/`, and the table settings above.
+3. Disable all **Built-in tools** (especially *Memory*).
+4. Run `ollama ps` and verify `PROCESSOR` reads **`100% GPU`**.
 
-# Optional (only if Modelfile-bizlogic-16k is present; run after bizlogic)
-ollama create bizlogic-16k -f modelfiles\Modelfile-bizlogic-16k
-
-ollama list
-```
-
-> After editing any `Modelfile`, re-run its `ollama create` command for changes to take effect.
-
-## 2. Daily Workflow
-
-**Step A — Pre-filter in WSL**
+### 4. Typical workflow
 
 ```bash
-# Extracts routes, DTOs, math, states, and potential secrets into recon_out/
-python3 scripts/recon_filter.py /mnt/c/Users/<user>/Downloads/file.js
+# 1) Create an isolated local folder (automatically gitignored)
+cp -r targets/_template targets/<program-name>
 
-# Anti-noise mode for large minified bundles
-python3 scripts/recon_filter.py file.js --max-per-cat 25
-
-# Copy the filtered report to the Windows clipboard
-cat recon_out/report_jsrecon.txt | clip.exe
-cat recon_out/report_bizlogic.txt | clip.exe
+# 2) Optional: pre-filter a large JS bundle in WSL
+python3 scripts/recon_filter.py /path/to/bundle.js --max-per-cat 25
 ```
 
-**Step B — Analyze with Ollama (Windows)**
+1. Paste snippets into **`vdp-jsrecon`** → grab the *Handoff* block.
+2. Feed it to **`vdp-bizlogic`** alongside real HTTP requests → pick 1–2 solid hypotheses.
+3. Verify manually in **Burp Repeater** (own test accounts, non-destructive checks, confirm persistence via `GET`).
+4. Pass only proven evidence to **`vdp-reporter`** to stress-test triage risk before writing.
 
-```cmd
-ollama run jsrecon     # Routes, API versions, sensitive fields & false positives
-ollama run bizlogic    # Multi-step HTTP flows (paste 2-3 steps + role + invariant)
-ollama ps              # In another tab: confirm PROCESSOR shows 100% GPU
-```
+---
 
-To paste multi-line snippets cleanly, wrap them with `"""` → Enter → `Ctrl+V` → `"""` → Enter. Press **`Ctrl+D`** to exit (or keep two tabs open, one for `jsrecon` and one for `bizlogic`).
+## Real benchmark (RTX 4060 · 8 GB VRAM)
 
-## 3. Update the Repository (WSL)
+Tested with **`qwen3.5:9b`** on `vdp-bizlogic` (`num_ctx: 8192`, 32 GB RAM, Windows + local Open WebUI):
 
-```bash
-git status                                     # Confirm no real target files or recon_out/
-git diff                                       # Quick review of local edits
-git add .
-git commit -m "chore: update modelfiles and docs"
-git push
-```
+| Setup | Processor (`ollama ps`) | Prefill | Generation | Full run (3 HTTP requests) |
+| :--- | :---: | :---: | :---: | :---: |
+| Ollama default | `13% CPU / 87% GPU` | — | *slowed by RAM spill* | ~60s+ even on short prompts |
+| **Flash Attention + KV `q8_0`** | **`100% GPU`** | **`~8,736 tok/s`** *(2,931 tok in 0.335s)* | **`36.1 tok/s`** | **~92s** *(3,333 tok: ~54s thinking + ~38s answer)* |
 
-## Quick Troubleshooting
+> [!TIP]
+> After the VRAM fix, the GPU isn't the bottleneck anymore — *thinking* length is. At `36 tok/s`, shorter reasoning or a lower `presence_penalty` brings replies down to ~25–35s.
 
-* **`ollama ...` commands get treated as chat:** if the prompt shows `>>>` or `...`, you are still inside the model session. Press `Ctrl+D` (or close the tab) until `PS C:\...>` or `C:\...>` reappears.
-* **Output cuts off after `...done thinking.`:** set `PARAMETER num_predict 4096` in the `Modelfile` and rebuild with `ollama create`.
-* **Slow output or CPU offload:** check `ollama ps`; if it drops below `100% GPU`, lower `num_ctx` to `8192` or paste one `###` section at a time.
-* **AI guides, never confirms:** always verify real endpoints, parameters, and server-side authorization manually in Burp Repeater.
+---
 
-## Responsible Use
+## Honestly: where it falls short
 
-> Strictly intended for **learning, labs, and authorized VDP / Bug Bounty programs (in scope)**. Never commit real target bundles, HTTP logs, cookies, tokens, or draft reports to a public repository.
+Rather than pretending a 9B does magic, here is what happened on a synthetic multi-tenant SaaS test (checkout + finalize + RAG copilot + public `pk_live_` key):
+
+* **What it nailed:** clean formatting, zero hallucinated `vdp-core` IDs, caught `discount_pct`, `/finalize` accepting `status: "approved"`, `org_a` in the path, `document_ids`/`model`, and properly dismissed `pk_live_` as a public key.
+* **What it missed:** the potential `C3` race on `credits_added` without `Idempotency-Key`, `unit_price`/`currency`, and it rated a possible cross-tenant BOLA as *Medium* when it's usually much higher in B2B SaaS.
+* **RAG friction:** the default lightweight embedding model (`all-MiniLM-L6-v2`) struggles when mixing Italian prompts with English security terms — mention `#vdp-core` directly if citations come back empty.
+* **Rule of thumb:** a `200 OK` proves nothing. Until persistence and roles are tested manually in Burp, everything stays a hypothesis.
+
+<details>
+<summary><b>Quick troubleshooting</b></summary>
+
+* **`ollama ps` still shows `% CPU`:** close heavy browsers/Electron apps, try `OLLAMA_KV_CACHE_TYPE=q4_0`, or lower `vdp-jsrecon` from `16384` to `12288` / `8192`.
+* **Slow even when warm:** click `(i)` below the message in Open WebUI. If `response_token/s` looks normal (~35 tok/s), the delay is just long thinking output.
+* **No RAG citations:** double-check `vdp-core` is attached (`vdp-bizlogic` / `vdp-reporter`) and `Citations` is toggled on.
+
+</details>
+
+---
+
+<div align="center">
+
+Personal learning project — built and tuned locally on consumer hardware.  
+**License:** [MIT](LICENSE)
+
+</div>
